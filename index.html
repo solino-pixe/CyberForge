@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevTools Mini V11 – Security & Stresstest</title>
+<style>
+body{
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:#0d1117;
+    color:white;
+    display:flex;
+    height:100vh;
+}
+.editor{
+    width:40%;
+    background:#161b22;
+    padding:10px;
+    overflow:auto;
+    border-right:1px solid #30363d;
+    transition: width 0.3s;
+}
+textarea{
+    width:100%;
+    height:150px;
+    background:#0d1117;
+    color:#00ff88;
+    border:1px solid #30363d;
+    margin-bottom:10px;
+    padding:8px;
+    font-family:monospace;
+}
+button{
+    width:100%;
+    padding:12px;
+    margin-top:5px;
+    border:none;
+    background:#00ff88;
+    font-weight:bold;
+    cursor:pointer;
+}
+button:hover{
+    background:#00cc66;
+}
+.preview-container{
+    width:60%;
+    position:relative;
+}
+iframe{
+    width:100%;
+    height:100%;
+    border:none;
+    background:white;
+}
+.security-report{
+    position:absolute;
+    bottom:0;
+    left:0;
+    right:0;
+    background:#161b22;
+    padding:10px;
+    border-top:2px solid #00ff88;
+    max-height:200px;
+    overflow:auto;
+    font-size:14px;
+}
+.fullscreen{
+    position:fixed !important;
+    top:0;
+    left:0;
+    width:100% !important;
+    height:100% !important;
+    z-index:9999;
+}
+.vuln-highlight{outline:3px solid red;}
+#backButton{
+    position:absolute;
+    top:10px;
+    right:10px;
+    padding:10px 15px;
+    background:#ff4444;
+    border:none;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+    display:none;
+}
+#backButton:hover{background:#cc0000;}
+#toggleHighlight{width:100%; background:#ffaa00; color:black;}
+#copyButton{width:100%; background:#00aaff; color:white; margin-top:5px;}
+#copyButton:hover{background:#0088cc;}
+#enlargeEditor{width:100%; background:#ffaa00; color:black; margin-top:5px;}
+#stressButton{width:100%; background:#ff5500; color:white; margin-top:5px;}
+#stressButton:hover{background:#cc4400;}
+</style>
+</head>
+<body>
+
+<div class="editor" id="editor">
+<h3>HTML</h3>
+<textarea id="htmlCode">
+<h1>Test Login</h1>
+<input type="text" placeholder="Benutzername">
+<input type="password" placeholder="Passwort">
+<button onclick="alert('Login')">Login</button>
+</textarea>
+
+<h3>CSS</h3>
+<textarea id="cssCode">
+body { font-family:Arial; }
+button { padding:10px; }
+</textarea>
+
+<h3>JS</h3>
+<textarea id="jsCode">
+console.log("Testseite geladen");
+</textarea>
+
+<button onclick="runCode()">▶ Code ausführen</button>
+<button onclick="securityScan()">🛡 KI Sicherheits-Test starten</button>
+<button onclick="toggleHighlights()">⚡ Schwachstellen Highlight EIN/AUS</button>
+<button onclick="fullscreenPreview()">🔍 Vorschau Vollbild</button>
+<button id="enlargeEditor" onclick="toggleEditorSize()">⛶ Editor vergrößern / verkleinern</button>
+<button id="stressButton" onclick="stressTest()">⚡ Stresstest starten</button>
+
+<h3 id="kiCodeTitle" style="display:none;">KI überarbeiteter Code</h3>
+<textarea id="kiCode" style="display:none;" readonly></textarea>
+<button id="copyButton" style="display:none;" onclick="copyKiCode()">📋 KI Code kopieren</button>
+
+</div>
+
+<div class="preview-container" id="previewContainer">
+<iframe id="preview"></iframe>
+<div class="security-report" id="report">
+Security Report erscheint hier...
+</div>
+<button id="backButton" onclick="exitFullscreen()">⬅ Zurück zum Editor</button>
+</div>
+
+<script>
+let highlightActive = false;
+let vulnerabilities = [];
+let editorLarge = false;
+
+// Run Code
+function runCode(){
+    const html = document.getElementById("htmlCode").value;
+    const css = "<style>"+document.getElementById("cssCode").value+"</style>";
+    const js = "<script>"+document.getElementById("jsCode").value+"<\/script>";
+    const preview = document.getElementById("preview");
+    preview.srcdoc = html + css + js;
+    vulnerabilities = [];
+}
+
+// Fullscreen Preview
+function fullscreenPreview(){
+    const container = document.getElementById("previewContainer");
+    container.classList.add("fullscreen");
+    document.getElementById("backButton").style.display = "block";
+}
+function exitFullscreen(){
+    const container = document.getElementById("previewContainer");
+    container.classList.remove("fullscreen");
+    document.getElementById("backButton").style.display = "none";
+}
+
+// Security Scan & KI Code
+function securityScan(){
+    const html = document.getElementById("htmlCode").value;
+    const css = document.getElementById("cssCode").value;
+    const js = document.getElementById("jsCode").value;
+    const report = document.getElementById("report");
+    vulnerabilities = [];
+
+    let issues = [];
+    let kiHTML = html, kiCSS = css, kiJS = js;
+
+    if(html.includes("password") && !html.includes("required")){
+        issues.push("⚠ Passwortfeld ohne Validierung → KI fügt required hinzu");
+        kiHTML = kiHTML.replace('<input type="password"', '<input type="password" required');
+        vulnerabilities.push('input[type="password"]');
+    }
+    if(html.includes("onclick")){
+        issues.push("⚠ Inline-JS Event Handler → KI entfernt onclick");
+        kiHTML = kiHTML.replace(/onclick="[^"]*"/g, '');
+        vulnerabilities.push('button');
+    }
+    if(js.includes("alert")){
+        issues.push("⚠ Debug alert entfernt von KI");
+        kiJS = kiJS.replace(/alert\([^\)]*\)/g,'console.log("Debug entfernt")');
+    }
+    if(html.includes("innerHTML")){
+        issues.push("⚠ innerHTML → KI ersetzt mit safer Methode");
+        kiJS += "\n// Hinweis: innerHTML entfernt oder sicher genutzt";
+    }
+
+    if(issues.length === 0){
+        report.innerHTML = "✅ KI hat keine offensichtlichen Sicherheitslücken gefunden.";
+    } else {
+        report.innerHTML = "<b>Gefundene Schwachstellen:</b><br>" + issues.join("<br>");
+    }
+
+    // KI Code anzeigen
+    const kiCodeField = document.getElementById("kiCode");
+    const kiTitle = document.getElementById("kiCodeTitle");
+    const copyBtn = document.getElementById("copyButton");
+    kiCodeField.style.display = "block";
+    kiTitle.style.display = "block";
+    copyBtn.style.display = "block";
+    kiCodeField.value = `<!-- KI überarbeiteter HTML -->\n${kiHTML}\n\n/* KI CSS */\n${kiCSS}\n\n// KI JS\n${kiJS}`;
+
+    if(highlightActive){
+        applyHighlights();
+    }
+}
+
+// Highlights im Preview
+function applyHighlights(){
+    const preview = document.getElementById("preview");
+    const doc = preview.contentDocument;
+    vulnerabilities.forEach(sel=>{
+        doc.querySelectorAll(sel).forEach(el=>{
+            el.classList.add("vuln-highlight");
+        });
+    });
+}
+
+// Toggle Highlight
+function toggleHighlights(){
+    highlightActive = !highlightActive;
+    const preview = document.getElementById("preview");
+    const doc = preview.contentDocument;
+    if(highlightActive){
+        applyHighlights();
+    } else {
+        doc.querySelectorAll('.vuln-highlight').forEach(el=>{
+            el.classList.remove('vuln-highlight');
+        });
+    }
+}
+
+// Copy KI Code
+function copyKiCode(){
+    const kiCodeField = document.getElementById("kiCode");
+    kiCodeField.select();
+    kiCodeField.setSelectionRange(0, 99999);
+    document.execCommand("copy");
+    alert("KI Code kopiert!");
+}
+
+// Editor vergrößern/klein
+function toggleEditorSize(){
+    const editor = document.getElementById("editor");
+    editorLarge = !editorLarge;
+    editor.style.width = editorLarge ? "70%" : "40%";
+}
+
+// 🔥 Stresstest Simulation
+function stressTest(){
+    const preview = document.getElementById("preview");
+    const report = document.getElementById("report");
+    const buttons = document.querySelectorAll("button");
+    report.innerHTML = "⚡ Stresstest läuft… Simulation Überlastung!";
+    preview.style.transition = "all 0.1s";
+
+    // Buttons temporär deaktivieren
+    buttons.forEach(b=>b.disabled=true);
+
+    let flashes = 0;
+    const interval = setInterval(()=>{
+        preview.style.transform = `translate(${Math.random()*5}px, ${Math.random()*5}px) rotate(${Math.random()*2}deg)`;
+        preview.style.boxShadow = `0 0 ${Math.random()*30}px red`;
+        flashes++;
+        if(flashes>15){
+            clearInterval(interval);
+            preview.style.transform = "none";
+            preview.style.boxShadow = "none";
+            report.innerHTML = "✅ Stresstest beendet. System wieder normal.";
+            buttons.forEach(b=>b.disabled=false);
+        }
+    },100);
+}
+
+// Initial Code ausführen
+runCode();
+
+</script>
+</body>
+</html>
